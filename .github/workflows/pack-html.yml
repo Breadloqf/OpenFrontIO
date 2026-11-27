@@ -12,27 +12,23 @@ jobs:
         with:
           node-version: "24.15.0"
 
+      - name: Upgrade npm to v12
+        run: npm install -g npm@^12.1.0
+
       - name: Install OpenFront dependencies
         run: npm run inst
 
-      - name: Install singlefile plugin in /tmp
-        run: npm install --prefix /tmp vite-plugin-singlefile
+      - name: Build client
+        run: npm run build:client || npx webpack --mode production
 
-      - name: Patch Vite config for single HTML output
+      - name: Pack into single HTML file
         run: |
-          node -e '
-          const fs = require("fs");
-          let cfg = fs.readFileSync("vite.config.ts", "utf8");
-          cfg = "import { viteSingleFile } from \"/tmp/node_modules/vite-plugin-singlefile/dist/index.mjs\";\n" + cfg;
-          cfg = cfg.replace("plugins: [", "plugins: [viteSingleFile(), ");
-          fs.writeFileSync("vite.config.ts", cfg);
-          '
-
-      - name: Build single HTML
-        run: npx vite build
+          npm install --prefix /tmp html-inline-external
+          OUT_DIR=$([ -d "static" ] && echo "static" || echo "dist")
+          npx --prefix /tmp html-inline-external --src "$OUT_DIR/index.html" --dest single-openfront.html
 
       - name: Upload single HTML file
         uses: actions/upload-artifact@v4
         with:
           name: OpenFront-Standalone-HTML
-          path: static/index.html
+          path: single-openfront.html
