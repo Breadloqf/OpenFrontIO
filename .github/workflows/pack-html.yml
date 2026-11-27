@@ -14,8 +14,8 @@ jobs:
 
       - name: Install dependencies and singlefile plugin
         run: |
-          npm run inst
-          npm install -D vite-plugin-singlefile
+          npm ci --ignore-scripts
+          npm install -D vite-plugin-singlefile --ignore-scripts --min-release-age=0 --no-audit
 
       - name: Patch Vite config for single HTML output
         run: |
