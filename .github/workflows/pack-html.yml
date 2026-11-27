@@ -1,0 +1,37 @@
+name: Pack Single HTML
+
+on:
+  workflow_dispatch:
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install dependencies and singlefile plugin
+        run: |
+          npm run inst
+          npm install -D vite-plugin-singlefile
+
+      - name: Patch Vite config for single HTML output
+        run: |
+          node -e '
+          const fs = require("fs");
+          let cfg = fs.readFileSync("vite.config.ts", "utf8");
+          cfg = "import { viteSingleFile } from \"vite-plugin-singlefile\";\n" + cfg;
+          cfg = cfg.replace("plugins: [", "plugins: [viteSingleFile(), ");
+          fs.writeFileSync("vite.config.ts", cfg);
+          '
+
+      - name: Build single HTML
+        run: npx vite build
+
+      - name: Upload single HTML file
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenFront-Standalone-HTML
+          path: static/index.html
