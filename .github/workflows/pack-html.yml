@@ -19,13 +19,12 @@ jobs:
         run: npm run inst
 
       - name: Build client
-        run: npm run build:client || npx webpack --mode production
+        run: npm run build-prod
 
       - name: Pack into single HTML file
         run: |
           npm install --prefix /tmp html-inline-external
-          OUT_DIR=$([ -d "static" ] && echo "static" || echo "dist")
-          npx --prefix /tmp html-inline-external --src "$OUT_DIR/index.html" --dest single-openfront.html
+          npx --prefix /tmp html-inline-external --src static/index.html --dest single-openfront.html
 
       - name: Upload single HTML file
         uses: actions/upload-artifact@v4
