@@ -23,8 +23,11 @@ jobs:
 
       - name: Pack into single HTML file
         run: |
-          npm install --prefix /tmp html-inline-external
-          npx --prefix /tmp html-inline-external --src static/index.html --dest single-openfront.html
+          npm install --prefix /tmp inliner
+          HTML_FILE=$(find static dist build out -name "index.html" 2>/dev/null | head -n 1)
+          echo "Found built HTML at: $HTML_FILE"
+          npx --prefix /tmp inliner "$HTML_FILE" > single-openfront.html
+          ls -lh single-openfront.html
 
       - name: Upload single HTML file
         uses: actions/upload-artifact@v4
