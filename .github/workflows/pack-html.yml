@@ -10,24 +10,69 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24.15.0"
-
-      - name: Upgrade npm to v12
-        run: npm install -g npm@^12.1.0
+          node-version: "22"
 
       - name: Install OpenFront dependencies
-        run: npm run inst
+        run: npm install
 
-      - name: Build client
+      - name: Install vite-plugin-singlefile
+        run: npm install -D vite-plugin-singlefile
+
+      - name: Configure Vite for single-file & inline workers
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = fs.existsSync("vite.config.ts") ? "vite.config.ts" : "vite.config.js";
+            let cfg = fs.readFileSync(file, "utf8");
+            cfg = `import { viteSingleFile } from "vite-plugin-singlefile";\n` + cfg;
+            cfg = cfg.replace(/plugins:\s*\[/, "plugins: [viteSingleFile(), ");
+            if (!cfg.includes("worker:")) {
+              cfg = cfg.replace(/export default defineConfig\(\{/, "export default defineConfig({\n  worker: { format: \"iife\" },");
+            }
+            fs.writeFileSync(file, cfg);
+          '
+
+      - name: Build single-file client
         run: npm run build-prod
 
-      - name: Pack into single HTML file
+      - name: Embed map assets & patch fetch for file://
         run: |
-          npm install --prefix /tmp inliner
-          HTML_FILE=$(find static dist build out -name "index.html" 2>/dev/null | head -n 1)
-          echo "Found built HTML at: $HTML_FILE"
-          npx --prefix /tmp inliner "$HTML_FILE" > single-openfront.html
-          ls -lh single-openfront.html
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const outDir = ["static", "dist", "build"].find(d => fs.existsSync(path.join(d, "index.html")));
+            let html = fs.readFileSync(path.join(outDir, "index.html"), "utf8");
+            
+            const assets = {};
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else if (entry.name !== "index.html") {
+                  const rel = "/" + path.relative(outDir, full).replace(/\\/g, "/");
+                  assets[rel] = fs.readFileSync(full).toString("base64");
+                }
+              }
+            }
+            walk(outDir);
+
+            const shim = `<script>
+              window.__EMBEDDED_ASSETS__ = ${JSON.stringify(assets)};
+              const origFetch = window.fetch;
+              window.fetch = async (input, init) => {
+                const url = typeof input === "string" ? input : input.url;
+                for (const [key, b64] of Object.entries(window.__EMBEDDED_ASSETS__)) {
+                  if (url.endsWith(key) || url.endsWith(key.slice(1))) {
+                    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+                    return new Response(bin, { status: 200 });
+                  }
+                }
+                return origFetch(input, init);
+              };
+            </script>`;
+            html = html.replace("<head>", "<head>\n" + shim);
+            fs.writeFileSync("single-openfront.html", html);
+          '
 
       - name: Upload single HTML file
         uses: actions/upload-artifact@v4
